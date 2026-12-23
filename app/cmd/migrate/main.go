@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"example.com/order-service/app/config"
 	"example.com/order-service/app/database/postgres"
 	migrations "example.com/order-service/init"
 )
@@ -18,7 +19,12 @@ func main() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	db, err := postgres.Open(ctx, os.Getenv("DATABASE_URL"))
+	dsn, err := config.DatabaseURL()
+	if err != nil {
+		slog.Error("read database settings", "error", err)
+		os.Exit(1)
+	}
+	db, err := postgres.Open(ctx, dsn)
 	if err != nil {
 		slog.Error("cannot connect to DATABASE_URL")
 		os.Exit(1)

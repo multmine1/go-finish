@@ -26,14 +26,24 @@ func get(name, def string) string {
 }
 
 func Load() (Config, error) {
+	dsn, err := DatabaseURL()
+	if err != nil {
+		return Config{}, err
+	}
 	c := Config{
 		ReceiptAddr: os.Getenv("RECEIPT_ADDR"),
 		HTTP:        get("HTTP_ADDR", "127.0.0.1:8080"),
 		GRPC:        get("GRPC_ADDR", "127.0.0.1:9090"),
-		DSN:         os.Getenv("DATABASE_URL"),
+		DSN:         dsn,
 		Login:       get("AUTH_LOGIN", "student"),
 		Hash:        os.Getenv("AUTH_PASSWORD_HASH"),
 		Secret:      os.Getenv("JWT_SECRET"),
+	}
+	if file := os.Getenv("JWT_SECRET_FILE"); c.Secret == "" && file != "" {
+		c.Secret, err = readSecret(file)
+		if err != nil {
+			return Config{}, err
+		}
 	}
 	for _, opt := range []struct {
 		name, def string

@@ -53,8 +53,10 @@ func TestPostgreSQL(t *testing.T) {
 	for _, direction := range []string{"up", "down", "up", "up"} {
 		require.NoError(t, migrations.Run(ctx, db, direction))
 	}
-	connect := func() *service.OrderService { return service.NewOrderService(postgres.New(db, 3*time.Second)) }
-	s := connect()
+	var receipts []int64
+	s := service.NewWithReceipts(postgres.New(db, 3*time.Second), func(id int64) {
+		receipts = append(receipts, id)
+	})
 	execute := func(q string) { t.Helper(); _, err := db.ExecContext(ctx, q); require.NoError(t, err) }
 	count := func(table string) int {
 		var n int
@@ -65,12 +67,14 @@ func TestPostgreSQL(t *testing.T) {
 	execute("ALTER TABLE order_history ADD CONSTRAINT fail_history CHECK (false) NOT VALID")
 	_, err := s.Create(ctx, input)
 	require.ErrorContains(t, err, "fail_history")
+	require.Empty(t, receipts)
 	for _, table := range []string{"orders", "order_items", "order_history"} {
 		require.Zero(t, count(table))
 	}
 	execute("ALTER TABLE order_history DROP CONSTRAINT fail_history")
 	v, err := s.Create(ctx, input)
 	require.NoError(t, err)
+	require.Equal(t, []int64{v.ID}, receipts)
 	stored, err := s.GetByID(ctx, v.ID)
 	require.NoError(t, err)
 	require.Equal(t, v, stored)
@@ -86,7 +90,7 @@ func TestPostgreSQL(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 	db = open()
-	s = connect()
+	s = service.NewOrderService(postgres.New(db, 3*time.Second))
 	after, err := s.GetByID(ctx, v.ID)
 	require.NoError(t, err)
 	require.Equal(t, next, after)

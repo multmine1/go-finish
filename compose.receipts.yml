@@ -9,7 +9,7 @@ services:
       SHUTDOWN_TIMEOUT: ${SHUTDOWN_TIMEOUT:-8s}
     stop_grace_period: 15s
     healthcheck:
-      test: ["CMD-SHELL","nc -z 127.0.0.1 9090"]
+      test: ["CMD", "nc", "-z", "127.0.0.1", "9090"]
       interval: 2s
       timeout: 2s
       retries: 12

@@ -5,24 +5,27 @@ x-app: &app
 x-auth: &auth
   AUTH_LOGIN: ${AUTH_LOGIN:-student}
   AUTH_PASSWORD_HASH: ${AUTH_PASSWORD_HASH:-$$2a$$10$$m9mr7gRakRLQ4fv1KqjxcOYltTpSjDcDgHsKSTeKR7t9Ro.mz8dcm}
+  JWT_SECRET_FILE: /run/keys/jwt
   JWT_TTL: ${JWT_TTL:-15m}
 services:
   init:
-    image: alpine:3.23
-    command:
-      - sh
-      - -ec
-      - |
-        umask 077
-        for path in /keys/jwt /db-key/password; do
-          if [ ! -s "$$path" ]; then
-            head -c 36 /dev/urandom | base64 > "$$path"
-            tr '+/' '-_' < "$$path" > "$$path.tmp"
-            mv "$$path.tmp" "$$path"
-          fi
-          chmod 0444 "$$path"
-        done
+    <<: *app
+    command: ["/app/initkeys"]
+    healthcheck: {disable: true}
     volumes: [keys:/keys, db-key:/db-key]
+  test-db:
+    image: postgres:17-alpine
+    profiles: [test]
+    environment:
+      POSTGRES_DB: orders_test
+      POSTGRES_PASSWORD: ${TEST_DB_PASSWORD:-}
+    tmpfs: [/var/lib/postgresql/data]
+    ports: ["127.0.0.1:55418:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "orders_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
   db:
     image: postgres:17-alpine
     environment:
@@ -34,13 +37,14 @@ services:
     volumes: [data:/var/lib/postgresql/data, db-key:/run/db-key:ro]
     ports: ["127.0.0.1:${DB_PORT:-55417}:5432"]
     healthcheck:
-      test: ["CMD-SHELL","pg_isready -U orders -d orders"]
+      test: ["CMD", "pg_isready", "-U", "orders", "-d", "orders"]
       interval: 2s
       timeout: 3s
       retries: 20
   migrate:
     <<: *app
     command: ["/app/migrate", "up"]
+    environment: {DB_PASSWORD_FILE: /run/db-key/password}
     healthcheck: {disable: true}
     volumes: [db-key:/run/db-key:ro]
     depends_on:
@@ -53,6 +57,7 @@ services:
     environment:
       <<: *auth
       HTTP_ADDR: :8080
+      DB_PASSWORD_FILE: /run/db-key/password
       GRPC_ADDR: :9090
       WORKERS: ${WORKERS:-3}
       QUEUE_SIZE: ${QUEUE_SIZE:-32}
@@ -69,7 +74,7 @@ services:
     command: ["/app/shop"]
     environment: {SHOP_SERVICE: catalog}
     healthcheck: &rpc-check
-      test: ["CMD-SHELL","nc -z 127.0.0.1 9090"]
+      test: ["CMD", "nc", "-z", "127.0.0.1", "9090"]
       interval: 2s
       timeout: 2s
       retries: 12

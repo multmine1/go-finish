@@ -1,6 +1,9 @@
 package config
 
 import (
+	"net/url"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -9,6 +12,7 @@ import (
 
 func TestLoad(t *testing.T) {
 	for _, name := range []string{
+		"DATABASE_URL", "DB_PASSWORD_FILE", "JWT_SECRET", "JWT_SECRET_FILE",
 		"HTTP_ADDR", "GRPC_ADDR", "AUTH_LOGIN", "JWT_TTL",
 		"WORKERS", "QUEUE_SIZE", "DB_TIMEOUT", "SHUTDOWN_TIMEOUT",
 		"RECEIPT_DELAY", "RECEIPT_RPC_TIMEOUT",
@@ -47,4 +51,46 @@ func TestLoad(t *testing.T) {
 			require.ErrorContains(t, err, k)
 		})
 	}
+}
+
+func TestLoadSecretsFromFiles(t *testing.T) {
+	dir := t.TempDir()
+	key := filepath.Join(dir, "jwt")
+	password := filepath.Join(dir, "password")
+	t.Setenv("JWT_SECRET", "")
+	t.Setenv("DATABASE_URL", "")
+	t.Setenv("JWT_SECRET_FILE", key)
+	t.Setenv("DB_PASSWORD_FILE", password)
+
+	_, err := Load()
+	require.ErrorIs(t, err, os.ErrNotExist)
+	require.NoError(t, os.WriteFile(password, []byte("pass@word:/?#\n"), 0600))
+	require.NoError(t, os.WriteFile(key, []byte("\n"), 0600))
+	_, err = Load()
+	require.ErrorContains(t, err, "empty secret file")
+
+	require.NoError(t, os.WriteFile(key, []byte("test-key\n"), 0600))
+	c, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, "test-key", c.Secret)
+	u, err := url.Parse(c.DSN)
+	require.NoError(t, err)
+	require.Equal(t, "db:5432", u.Host)
+	require.Equal(t, "/orders", u.Path)
+	require.Equal(t, "orders", u.User.Username())
+	got, ok := u.User.Password()
+	require.True(t, ok)
+	require.Equal(t, "pass@word:/?#", got)
+}
+
+func TestLoadPrefersEnvironmentToFiles(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	t.Setenv("JWT_SECRET_FILE", missing)
+	t.Setenv("DB_PASSWORD_FILE", missing)
+	t.Setenv("JWT_SECRET", "test-key")
+	t.Setenv("DATABASE_URL", "postgres://localhost/orders_test")
+	c, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, "test-key", c.Secret)
+	require.Equal(t, "postgres://localhost/orders_test", c.DSN)
 }

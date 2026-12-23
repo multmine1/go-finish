@@ -12,4 +12,3 @@ docs/presentation
 postman
 *.http
 *.bundle
-__pycache__

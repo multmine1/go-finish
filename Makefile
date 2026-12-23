@@ -1,7 +1,8 @@
-.PHONY: run build test cover fmt vet check proto docs integration up shop demo lifecycle down
+.PHONY: run build test cover fmt vet check proto docs integration up shop receipts down
 
 run:
-	./scripts/local.sh
+	go build -o bin/api ./app
+	./bin/api
 
 build:
 	go build ./...
@@ -10,7 +11,7 @@ test:
 	go test -count=1 ./...
 
 cover:
-	./scripts/test-db.sh go test -count=1 -coverpkg=./app/... -coverprofile=coverage.out ./...
+	go test -count=1 -coverpkg=./app/... -coverprofile=coverage.out ./...
 	go tool cover -func=coverage.out
 
 fmt:
@@ -28,7 +29,10 @@ docs:
 	go generate .
 
 integration:
-	./scripts/test-db.sh
+ifndef TEST_DATABASE_URL
+	$(error Set TEST_DATABASE_URL as shown in README.md)
+endif
+	go test -race -count=1 -v ./...
 
 up:
 	docker compose up --build -d --wait
@@ -36,15 +40,8 @@ up:
 shop:
 	docker compose --profile shop up --build -d --wait
 
-demo:
-	python3 scripts/demo.py --restart --grpc
-
-lifecycle:
-	./scripts/test-db.sh python3 scripts/lifecycle.py
-
-down:
-	docker compose -f docker-compose.yml -f compose.receipts.yml --profile shop down
-
-.PHONY: receipts
 receipts:
 	docker compose -f docker-compose.yml -f compose.receipts.yml --profile shop up -d --wait --build
+
+down:
+	docker compose -f docker-compose.yml -f compose.receipts.yml --profile shop --profile test down
