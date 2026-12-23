@@ -4,10 +4,11 @@
 
 ## Запуск
 
-Нужен Docker с Compose. При первом запуске создаются пароль базы и ключ JWT. Миграции применяются перед стартом API. HTTP слушает порт 8082, gRPC — 9092.
+Нужен Docker с Compose. Из корня репозитория одна команда поднимает пять сервисов и PostgreSQL. При первом запуске создаются пароль базы и ключ JWT. Миграции применяются перед стартом API.
 
 ```sh
 docker compose up --build -d --wait
+docker compose ps
 docker compose logs migrate
 curl -fsS http://127.0.0.1:8082/health
 curl -fsS http://127.0.0.1:8082/api/v1/auth/login -H 'Content-Type: application/json' -d '{"login":"student","password":"workshop-2026"}'
@@ -22,34 +23,60 @@ curl -fsS http://127.0.0.1:8082/api/v1/auth/login -H 'Content-Type: application/
 1. Создать заказ с двумя клавиатурами по 500 копеек. Проверить сумму 1000 и запомнить ID.
 2. Перевести заказ в processing. Выполнить `docker compose restart api` и запросить заказ и историю по тому же ID. Должны остаться обе клавиатуры и два статуса, new и processing.
 3. Завершить заказ и попробовать отменить. Вернётся 409, в истории последним останется completed.
-4. Для проверки остановки увеличить задержку чека, создать ещё один заказ и сразу остановить API. В логах должно быть видно, что воркер закончил чек до закрытия БД.
+4. В [Swagger шлюза](http://127.0.0.1:8083/swagger/index.html) с тем же JWT открыть каталог, положить товар в корзину и оформить заказ. Проверить, что корзина пуста, заказ доступен через API, а в логах есть чек с тем же order_id. Это последние четыре запроса в orders.http.
+
+Для проверки остановки увеличиваю задержку чека до 6 секунд, а время ожидания ответа от сервиса чеков до 7 секунд. Создаю заказ через API и сразу останавливаю его. В логах должно появиться `remote receipt ready` до `database closed`.
 
 ```sh
-RECEIPT_DELAY=6s docker compose up -d --wait api
+RECEIPT_DELAY=6s RECEIPT_RPC_TIMEOUT=7s docker compose up -d --wait receipts api
 # Создать заказ в Swagger
 docker compose stop api
-docker compose logs --tail=20 api
-docker compose up -d --wait api
+docker compose logs --tail=20 api receipts
+docker compose up -d --wait receipts api
 ```
 
-## Как устроено
+## Где какой сервис
 
-- [app/main.go](app/main.go) запускает HTTP, gRPC и воркеры. [HTTP-обработчики](app/routers) и [gRPC](app/grpcapi) используют один [сервис заказов](app/service). Проверка позиций, расчёт суммы и переходы статусов в [models](app/models/rules.go).
-- [PostgreSQL](app/database/postgres) хранит заказы в orders, позиции в order_items и историю в order_history. Обе дочерние таблицы связаны с orders по order_id. [Миграция](init/00001_orders.sql) задаёт ограничения на цену, количество и статусы.
-- Заказ, позиции и первый статус сохраняю одной транзакцией. При смене статуса блокирую заказ через SELECT FOR UPDATE. Если запись истории не прошла, изменение статуса тоже откатывается.
-- После commit передаю ID заказа в [очередь](app/worker). По умолчанию 3 воркера и 32 места в очереди. Если места нет, заказ сохраняется, [чек](app/receipt) пропускается, в лог пишется `receipt skipped`. Повторной отправки нет.
-- По SIGINT или SIGTERM прекращаю приём запросов HTTP и gRPC, жду текущие запросы, затем воркеров и закрываю БД. Если 8 секунд не хватило, соединения закрываются принудительно, задачи отменяются. Корзина и очередь чеков хранятся в памяти и теряются при перезапуске соответствующего сервиса.
+В каждой папке есть main.go, Dockerfile и код в app. В корне один go.mod и [docker-compose.yml](docker-compose.yml).
 
-Настройки Compose есть в [.env.example](.env.example). Файл .env для запуска не нужен. WORKERS и QUEUE_SIZE задают число воркеров и размер очереди. DB_TIMEOUT ограничивает время операции с БД, SHUTDOWN_TIMEOUT — время остановки. AUTH_LOGIN, AUTH_PASSWORD_HASH и JWT_TTL задают логин, bcrypt-хеш пароля и срок действия токена. В Compose ключ и пароль БД читаются из файлов JWT_SECRET_FILE и DB_PASSWORD_FILE в отдельных томах.
+| Сервис в Compose | Код | Что делает |
+| --- | --- | --- |
+| api | [orders](services/orders) | Принимает заказы по REST на 8082 и gRPC на 9092, работает с PostgreSQL и очередью чеков |
+| gateway | [gateway](services/gateway) | Принимает HTTP на 8083, проверяет JWT и вызывает сервисы по gRPC |
+| catalog | [catalog](services/catalog) | Возвращает список товаров и цены |
+| cart | [cart](services/cart) | Хранит корзину, берёт цены из каталога, создаёт заказ и после успеха очищает корзину |
+| receipts | [receipts](services/receipts) | Получает order_id и worker_id по gRPC и пишет результат обработки в лог |
+
+Каталог, корзина и чеки доступны внутри сети Compose. На шлюзе дополнительно защищены `/api/v1/catalog`, `/api/v1/cart` и `/api/v1/cart/checkout`. Контейнеры init и migrate завершаются после подготовки ключей и схемы БД.
+
+Пересобрать и заменить только каталог, не перезапуская корзину и остальные сервисы
+
+```sh
+docker compose build catalog
+docker compose up -d --no-deps --force-recreate --wait catalog
+docker compose images
+docker compose logs api receipts
+```
+
+## Как сохраняется заказ
+
+1. [HTTP](internal/routers) и [gRPC](services/orders/app/grpcapi) используют один [сервис заказов](services/orders/app/service). Проверка позиций, расчёт суммы и переходы статусов в [models](internal/models/rules.go).
+2. В [PostgreSQL](services/orders/app/database/postgres) одной транзакцией записываю заказ в orders, позиции в order_items и первый статус в order_history. Обе дочерние таблицы связаны с orders по order_id. [Миграция](init/00001_orders.sql) задаёт ограничения на цену, количество и статусы.
+3. После commit передаю ID заказа в [очередь](services/orders/app/worker). По умолчанию 3 воркера и 32 места. Если места нет, в лог пишется `receipt skipped`. При недоступности сервиса чеков заказ тоже сохраняется. Повторной отправки чека нет.
+4. При смене статуса блокирую заказ через SELECT FOR UPDATE. Если запись истории не прошла, изменение статуса тоже откатывается.
+
+По SIGINT или SIGTERM прекращаю приём запросов HTTP и gRPC, жду текущие запросы, затем воркеров и закрываю БД. Если 8 секунд не хватило, соединения закрываются принудительно, задачи отменяются. Корзина и очередь чеков хранятся в памяти и теряются при перезапуске соответствующего сервиса.
+
+Настройки в [.env.example](.env.example). Для запуска файл .env не нужен. WORKERS и QUEUE_SIZE задают число воркеров и размер очереди. DB_TIMEOUT ограничивает время операции с БД, SHUTDOWN_TIMEOUT — время остановки. AUTH_LOGIN, AUTH_PASSWORD_HASH и JWT_TTL задают логин, bcrypt-хеш пароля и срок действия токена. В Compose ключ и пароль БД читаются из файлов JWT_SECRET_FILE и DB_PASSWORD_FILE в отдельных томах.
 
 ## Тесты и миграции
 
-Нужны Go 1.26+, make и для временной БД Docker с openssl на хосте. Без TEST_DATABASE_URL тест PostgreSQL пропускается.
+Нужны Go 1.26+ и make. Для временной БД понадобятся Docker и openssl. Без TEST_DATABASE_URL тест PostgreSQL пропускается.
 
 ```sh
 go test ./...
 go test -race ./...
-go test ./app/auth ./app/routers
+go test ./internal/auth ./internal/routers
 go vet ./...
 go build ./...
 ```
@@ -66,15 +93,15 @@ make integration
 Откат удаляет таблицы. Команды ниже только для этой тестовой базы.
 
 ```sh
-DATABASE_URL="$TEST_DATABASE_URL" go run ./app/cmd/migrate up
-DATABASE_URL="$TEST_DATABASE_URL" ALLOW_DOWN=yes go run ./app/cmd/migrate down
-DATABASE_URL="$TEST_DATABASE_URL" go run ./app/cmd/migrate up
+DATABASE_URL="$TEST_DATABASE_URL" go run ./cmd/migrate up
+DATABASE_URL="$TEST_DATABASE_URL" ALLOW_DOWN=yes go run ./cmd/migrate down
+DATABASE_URL="$TEST_DATABASE_URL" go run ./cmd/migrate up
 ```
 
-Можно запустить API локально с этой же базой. Для примера использую учебный пароль и отдельные порты.
+Можно запустить только API локально с этой же базой. Без RECEIPT_ADDR воркеры формируют чеки в самом приложении. Использую учебный пароль и отдельные порты.
 
 ```sh
-export AUTH_PASSWORD_HASH="$(printf '%s' 'workshop-2026' | go run ./app/cmd/hash)"
+export AUTH_PASSWORD_HASH="$(printf '%s' 'workshop-2026' | go run ./cmd/hash)"
 DATABASE_URL="$TEST_DATABASE_URL" JWT_SECRET="$(openssl rand -hex 32)" HTTP_ADDR=127.0.0.1:18080 GRPC_ADDR=127.0.0.1:19090 make run
 ```
 
@@ -85,26 +112,21 @@ docker compose --profile test rm -sfv test-db
 unset TEST_DB_PASSWORD TEST_DATABASE_URL AUTH_PASSWORD_HASH
 ```
 
-## gRPC и магазин
+## Проверка gRPC
 
 Шлюз и корзина обращаются к заказам по [gRPC](proto/orders/v1/orders.proto). Клиент вызывает CreateOrder, ListOrders, UpdateStatus, GetOrder и GetOrderHistory. В TOKEN подставить access_token без Bearer. Первая команда клиента создаст заказ и переведёт в processing, последняя вернёт InvalidArgument из-за нулевого ID.
 
 ```sh
 export TOKEN='<access_token>'
 curl -fsS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8082/api/v1/orders
-go run ./app/cmd/grpc-client -addr 127.0.0.1:9092 -demo
-go run ./app/cmd/grpc-client -id 0
+go run ./cmd/grpc-client -addr 127.0.0.1:9092 -demo
+go run ./cmd/grpc-client -id 0
 unset TOKEN
 ```
 
 Для неверных данных возвращаю InvalidArgument, для отсутствующего заказа NotFound, для запрещённого перехода FailedPrecondition. Ошибка JWT даёт Unauthenticated, отмена и таймаут — Canceled и DeadlineExceeded, внутренняя ошибка — Internal. В локальной сети Docker gRPC работает без TLS.
 
-```sh
-make receipts
-docker compose -f docker-compose.yml -f compose.receipts.yml logs api receipts
-```
-
-В [Swagger шлюза](http://127.0.0.1:8083/swagger/index.html) с JWT открыть каталог, добавить товар в корзину, проверить её и оформить заказ. Это последние четыре запроса в orders.http. На шлюзе дополнительно защищены `/api/v1/catalog`, `/api/v1/cart` и `/api/v1/cart/checkout`. [Каталог и корзина](proto/shop/v1/shop.proto) вызывают Products, Put, Get и Checkout. [Сервис чеков](proto/receipt/v1/receipt.proto) принимает ProcessOrder.
+[Каталог и корзина](proto/shop/v1/shop.proto) обрабатывают Products, Put, Get и Checkout. [Сервис чеков](proto/receipt/v1/receipt.proto) принимает ProcessOrder.
 
 Повторная генерация Go-кода и Swagger на macOS нужна только при изменении контрактов.
 
@@ -117,7 +139,19 @@ make proto
 make docs
 ```
 
-[Презентация](docs/presentation/orders.pdf). Остановка всех сервисов с сохранением заказов
+## Материалы для защиты
+
+[Презентация с заметками](docs/presentation/защита.pptx) · [PDF](docs/presentation/защита.pdf)
+
+[Оформленная версия](docs/presentation/сгенерированое%20оформление.pptx) · [PDF](docs/presentation/сгенерированое%20оформление.pdf)
+
+[Три UML-диаграммы в draw.io](docs/presentation/orders.drawio)
+
+В draw.io на отдельных вкладках находятся связи сервисов, создание заказа и переходы статусов. Для показа использовать команды и запросы из раздела «Что проверить».
+
+## Остановка
+
+Остановить все сервисы с сохранением заказов
 
 ```sh
 make down

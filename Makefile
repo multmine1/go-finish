@@ -1,7 +1,7 @@
 .PHONY: run build test cover fmt vet check proto docs integration up shop receipts down
 
 run:
-	go build -o bin/api ./app
+	go build -o bin/api ./services/orders
 	./bin/api
 
 build:
@@ -11,11 +11,11 @@ test:
 	go test -count=1 ./...
 
 cover:
-	go test -count=1 -coverpkg=./app/... -coverprofile=coverage.out ./...
+	go test -count=1 -coverpkg=./services/...,./internal/... -coverprofile=coverage.out ./...
 	go tool cover -func=coverage.out
 
 fmt:
-	gofmt -w app init
+	gofmt -w cmd init internal services generate.go tools.go
 
 vet:
 	go vet ./...
@@ -34,14 +34,8 @@ ifndef TEST_DATABASE_URL
 endif
 	go test -race -count=1 -v ./...
 
-up:
+up shop receipts:
 	docker compose up --build -d --wait
 
-shop:
-	docker compose --profile shop up --build -d --wait
-
-receipts:
-	docker compose -f docker-compose.yml -f compose.receipts.yml --profile shop up -d --wait --build
-
 down:
-	docker compose -f docker-compose.yml -f compose.receipts.yml --profile shop --profile test down
+	docker compose --profile test down
