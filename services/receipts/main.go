@@ -3,7 +3,6 @@ package main
 import (
 	"log/slog"
 	"os"
-	"time"
 
 	"example.com/order-service/internal/config"
 	"example.com/order-service/internal/grpcserver"
@@ -13,7 +12,7 @@ import (
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	delay, err := config.Duration("RECEIPT_DELAY", 350*time.Millisecond)
+	delay, err := config.Duration("RECEIPT_DELAY")
 	if err != nil {
 		log.Error("invalid receipt delay", "error", err)
 		os.Exit(1)

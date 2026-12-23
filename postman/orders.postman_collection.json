@@ -1428,12 +1428,12 @@
     },
     {
       "key": "login",
-      "value": "student",
+      "value": "",
       "type": "string"
     },
     {
       "key": "password",
-      "value": "workshop-2026",
+      "value": "",
       "type": "string"
     },
     {

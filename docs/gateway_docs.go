@@ -657,8 +657,7 @@ const docTemplategateway = `{
             ],
             "properties": {
                 "login": {
-                    "type": "string",
-                    "example": "student"
+                    "type": "string"
                 },
                 "password": {
                     "type": "string"

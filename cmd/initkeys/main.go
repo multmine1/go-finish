@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log"
 	"os"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 func main() {
@@ -14,6 +16,31 @@ func main() {
 			log.Fatal(err)
 		}
 	}
+	if err := hashPassword("/run/secrets/auth_password", "/keys/auth-hash"); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func hashPassword(source, target string) error {
+	password, err := os.ReadFile(source)
+	if err != nil {
+		return err
+	}
+	if len(password) == 0 {
+		return errors.New("set AUTH_PASSWORD in .env")
+	}
+	current, err := os.ReadFile(target)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if bcrypt.CompareHashAndPassword(current, password) == nil {
+		return nil
+	}
+	hash, err := bcrypt.GenerateFromPassword(password, bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(target, hash, 0600)
 }
 
 func createKey(path string) error {

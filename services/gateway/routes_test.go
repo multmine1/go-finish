@@ -37,7 +37,7 @@ func startRPC(t *testing.T, server *grpc.Server) *grpc.ClientConn {
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(l) }()
 	t.Cleanup(func() { server.Stop(); <-done })
-	c, err := dial(l.Addr().String())
+	c, err := dial(l.Addr().String(), 5*time.Second)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = c.Close() })
 	return c

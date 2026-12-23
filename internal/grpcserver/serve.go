@@ -18,11 +18,15 @@ import (
 func Run(server *grpc.Server) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	timeout, err := config.Duration("SHUTDOWN_TIMEOUT", 8*time.Second)
+	timeout, err := config.Duration("SHUTDOWN_TIMEOUT")
 	if err != nil {
 		return err
 	}
-	l, err := net.Listen("tcp", config.GRPCAddr())
+	addr := os.Getenv("GRPC_ADDR")
+	if addr == "" {
+		return errors.New("GRPC_ADDR is required")
+	}
+	l, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}

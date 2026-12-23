@@ -1,4 +1,5 @@
-@base = http://127.0.0.1:8082
+@base = http://{{$processEnv APP_HOST}}:{{$processEnv HTTP_PORT}}
+@gateway = http://{{$processEnv APP_HOST}}:{{$processEnv GATEWAY_PORT}}
 @token = {{login.response.body.$.access_token}}
 @id = {{create.response.body.$.id}}
 
@@ -13,7 +14,7 @@ GET {{base}}/api/v1/orders
 POST {{base}}/api/v1/auth/login
 Content-Type: application/json
 
-{"login":"student","password":"workshop-2026"}
+{"login":"{{$processEnv AUTH_LOGIN}}","password":"{{$processEnv AUTH_PASSWORD}}"}
 
 ###
 # @name create
@@ -72,20 +73,20 @@ GET {{base}}/api/v1/orders
 Authorization: Bearer {{token}}x
 
 ###
-GET http://127.0.0.1:8083/api/v1/catalog
+GET {{gateway}}/api/v1/catalog
 Authorization: Bearer {{token}}
 
 ###
-PUT http://127.0.0.1:8083/api/v1/cart
+PUT {{gateway}}/api/v1/cart
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {"sku":"keyboard","quantity":2}
 
 ###
-GET http://127.0.0.1:8083/api/v1/cart
+GET {{gateway}}/api/v1/cart
 Authorization: Bearer {{token}}
 
 ###
-POST http://127.0.0.1:8083/api/v1/cart/checkout
+POST {{gateway}}/api/v1/cart/checkout
 Authorization: Bearer {{token}}

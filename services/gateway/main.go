@@ -30,19 +30,21 @@ func main() {
 	}
 }
 
-func dial(addr string) (*grpc.ClientConn, error) {
+func dial(addr string, timeout time.Duration) (*grpc.ClientConn, error) {
 	return grpc.NewClient(addr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithUnaryInterceptor(forwardAuthorization),
+		grpc.WithUnaryInterceptor(forwardAuthorization(timeout)),
 	)
 }
 
-func forwardAuthorization(ctx context.Context, method string, req, reply any,
-	cc *grpc.ClientConn, invoke grpc.UnaryInvoker, opts ...grpc.CallOption) error {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	ctx = metadata.AppendToOutgoingContext(ctx, "authorization", routers.Authorization(ctx))
-	return invoke(ctx, method, req, reply, cc, opts...)
+func forwardAuthorization(timeout time.Duration) grpc.UnaryClientInterceptor {
+	return func(ctx context.Context, method string, req, reply any,
+		cc *grpc.ClientConn, invoke grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		ctx = metadata.AppendToOutgoingContext(ctx, "authorization", routers.Authorization(ctx))
+		return invoke(ctx, method, req, reply, cc, opts...)
+	}
 }
 
 func run() error {
@@ -56,17 +58,21 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	api, err := dial(os.Getenv("ORDERS_ADDR"))
+	timeout, err := config.Duration("GATEWAY_RPC_TIMEOUT")
+	if err != nil {
+		return err
+	}
+	api, err := dial(os.Getenv("ORDERS_ADDR"), timeout)
 	if err != nil {
 		return err
 	}
 	defer api.Close()
-	products, err := dial(os.Getenv("CATALOG_ADDR"))
+	products, err := dial(os.Getenv("CATALOG_ADDR"), timeout)
 	if err != nil {
 		return err
 	}
 	defer products.Close()
-	cart, err := dial(os.Getenv("CART_ADDR"))
+	cart, err := dial(os.Getenv("CART_ADDR"), timeout)
 	if err != nil {
 		return err
 	}
@@ -78,9 +84,10 @@ func run() error {
 	srv := &http.Server{
 		Addr:              c.HTTP,
 		Handler:           r,
-		ReadHeaderTimeout: 4 * time.Second,
-		ReadTimeout:       8 * time.Second,
-		WriteTimeout:      12 * time.Second,
+		ReadHeaderTimeout: c.ReadHeader,
+		ReadTimeout:       c.Read,
+		WriteTimeout:      c.Write,
+		IdleTimeout:       c.Idle,
 	}
 	done := make(chan error, 1)
 	go func() { done <- srv.ListenAndServe() }()

@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"example.com/order-service/internal/auth"
 	"example.com/order-service/internal/config"
@@ -84,10 +83,10 @@ func run(log *slog.Logger) error {
 	api := routers.NewRouter(svc, log, tokens)
 	srv := &http.Server{
 		Handler:           api,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      15 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		ReadHeaderTimeout: c.ReadHeader,
+		ReadTimeout:       c.Read,
+		WriteTimeout:      c.Write,
+		IdleTimeout:       c.Idle,
 	}
 	rpc := grpcapi.New(svc, tokens, log)
 	httpDone, rpcDone := make(chan error, 1), make(chan error, 1)

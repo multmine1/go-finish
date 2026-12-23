@@ -19,7 +19,7 @@ type Manager struct {
 }
 
 type Credentials struct {
-	Login    string `json:"login" example:"student" validate:"required"`
+	Login    string `json:"login" validate:"required"`
 	Password string `json:"password" validate:"required"`
 }
 

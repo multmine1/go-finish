@@ -4,21 +4,29 @@
 
 ## Запуск
 
-Нужен Docker с Compose. Из корня репозитория одна команда поднимает пять сервисов и PostgreSQL. При первом запуске создаются пароль базы и ключ JWT. Миграции применяются перед стартом API.
+Нужны Docker с Compose, make и openssl. Для входа из терминала нужны curl и jq. Для тестов и gRPC-клиента нужен Go 1.26+.
 
 ```sh
-docker compose up --build -d --wait
-docker compose ps
-docker compose logs migrate
-curl -fsS http://127.0.0.1:8082/health
-curl -fsS http://127.0.0.1:8082/api/v1/auth/login -H 'Content-Type: application/json' -d '{"login":"student","password":"workshop-2026"}'
+make up
+make health
+make login
 ```
 
-Это учебный пользователь. В [Swagger](http://127.0.0.1:8082/swagger/index.html) нажать Authorize и вставить `Bearer <access_token>` из ответа. Токен действует 15 минут. Для всех запросов к `/api/v1/orders` и вложенным путям нужен JWT. Без него вернётся 401. Вход, Swagger и `/health` открыты.
+[.env.example](.env.example) содержит настройки для защиты и демонстрации. Локальный `.env` лежит рядом с Makefile и в Git не попадает. Если его нет, `make up` создаёт файл со случайным учебным паролем. Готовый файл можно положить в корень до запуска. С ним работает и `docker compose up --build`.
+
+`make login` выводит готовую строку `Bearer …`. На Mac её можно скопировать через `make login | pbcopy`. В [Swagger шлюза](http://127.0.0.1:8083/swagger/index.html) и [Swagger заказов](http://127.0.0.1:8082/swagger/index.html) нажать Authorize и вставить строку целиком. Токен действует 15 минут при настройках из примера. Для входа вручную в POST /api/v1/auth/login взять логин и пароль из `.env`.
+
+```sh
+make catalog
+make orders
+make demo
+```
+
+Первые две команды сами получают токен и запрашивают каталог и список заказов. Последняя создаёт заказ по gRPC, переводит в processing и выводит историю. Каждое выполнение `make demo` создаёт новый заказ.
 
 ## Что проверить
 
-Примеры есть в [orders.http](postman/orders.http) и [коллекции Postman](postman/orders.postman_collection.json).
+Для [коллекции Postman](postman/orders.postman_collection.json) задать локальные переменные `base_url`, `login` и `password`. Для [orders.http](postman/orders.http) передать в окружение REST Client переменные APP_HOST, HTTP_PORT, GATEWAY_PORT, AUTH_LOGIN и AUTH_PASSWORD из своего `.env`.
 
 1. Создать заказ с двумя клавиатурами по 500 копеек. Проверить сумму 1000 и запомнить ID.
 2. Перевести заказ в processing. Выполнить `docker compose restart api` и запросить заказ и историю по тому же ID. Должны остаться обе клавиатуры и два статуса, new и processing.
@@ -67,7 +75,13 @@ docker compose logs api receipts
 
 По SIGINT или SIGTERM прекращаю приём запросов HTTP и gRPC, жду текущие запросы, затем воркеров и закрываю БД. Если 8 секунд не хватило, соединения закрываются принудительно, задачи отменяются. Корзина и очередь чеков хранятся в памяти и теряются при перезапуске соответствующего сервиса.
 
-Настройки в [.env.example](.env.example). Для запуска файл .env не нужен. WORKERS и QUEUE_SIZE задают число воркеров и размер очереди. DB_TIMEOUT ограничивает время операции с БД, SHUTDOWN_TIMEOUT — время остановки. AUTH_LOGIN, AUTH_PASSWORD_HASH и JWT_TTL задают логин, bcrypt-хеш пароля и срок действия токена. В Compose ключ и пароль БД читаются из файлов JWT_SECRET_FILE и DB_PASSWORD_FILE в отдельных томах.
+## Настройки
+
+В `.env` используется формат `ИМЯ=значение` без кавычек, пробелов, знаков `$` и `#`. Этот файл читают Make и Compose. После изменения пароля выполнить `make down` и `make up`. Данные заказов сохраняются.
+
+- AUTH_LOGIN и AUTH_PASSWORD задают учебную учётную запись. Пароль для клиента находится только в локальном файле. Compose передаёт его в init через secret. API и шлюз получают bcrypt-хеш через AUTH_PASSWORD_HASH_FILE. JWT_SECRET_FILE и DB_PASSWORD_FILE указывают на файлы в отдельных томах. Ключ подписи и пароль PostgreSQL создаются при первом запуске.
+- APP_HOST, HTTP_PORT, GATEWAY_PORT, GRPC_PORT, DB_PORT и TEST_DB_PORT задают адрес и внешние порты. DB_USER, DB_NAME и DB_ADDR задают параметры подключения к PostgreSQL внутри сети Compose.
+- WORKERS и QUEUE_SIZE задают число воркеров и размер очереди. RECEIPT_DELAY задаёт время имитации чека. JWT_TTL задаёт срок действия токена. Переменные с окончанием TIMEOUT ограничивают время HTTP-запросов, вызовов gRPC, операций с БД и остановки сервисов.
 
 ## Тесты и миграции
 
@@ -101,28 +115,26 @@ DATABASE_URL="$TEST_DATABASE_URL" go run ./cmd/migrate up
 Можно запустить только API локально с этой же базой. Без RECEIPT_ADDR воркеры формируют чеки в самом приложении. Использую учебный пароль и отдельные порты.
 
 ```sh
-export AUTH_PASSWORD_HASH="$(printf '%s' 'workshop-2026' | go run ./cmd/hash)"
-DATABASE_URL="$TEST_DATABASE_URL" JWT_SECRET="$(openssl rand -hex 32)" HTTP_ADDR=127.0.0.1:18080 GRPC_ADDR=127.0.0.1:19090 make run
+DATABASE_URL="$TEST_DATABASE_URL" JWT_SECRET="$(openssl rand -hex 32)" make run HTTP_PORT=18080 GRPC_PORT=19090
 ```
 
 После Ctrl+C удалить временную БД.
 
 ```sh
 docker compose --profile test rm -sfv test-db
-unset TEST_DB_PASSWORD TEST_DATABASE_URL AUTH_PASSWORD_HASH
+unset TEST_DB_PASSWORD TEST_DATABASE_URL
 ```
 
 ## Проверка gRPC
 
-Шлюз и корзина обращаются к заказам по [gRPC](proto/orders/v1/orders.proto). Клиент вызывает CreateOrder, ListOrders, UpdateStatus, GetOrder и GetOrderHistory. В TOKEN подставить access_token без Bearer. Первая команда клиента создаст заказ и переведёт в processing, последняя вернёт InvalidArgument из-за нулевого ID.
+Шлюз и корзина обращаются к заказам по [gRPC](proto/orders/v1/orders.proto). Клиент вызывает CreateOrder, ListOrders, UpdateStatus, GetOrder и GetOrderHistory. Для получения JWT без префикса Bearer есть `make token`.
 
 ```sh
-export TOKEN='<access_token>'
-curl -fsS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8082/api/v1/orders
-go run ./cmd/grpc-client -addr 127.0.0.1:9092 -demo
-go run ./cmd/grpc-client -id 0
-unset TOKEN
+make demo
+TOKEN="$(make token)" go run ./cmd/grpc-client -addr 127.0.0.1:9092 -id 0
 ```
+
+Последняя команда проверяет ошибку InvalidArgument при нулевом ID.
 
 Для неверных данных возвращаю InvalidArgument, для отсутствующего заказа NotFound, для запрещённого перехода FailedPrecondition. Ошибка JWT даёт Unauthenticated, отмена и таймаут — Canceled и DeadlineExceeded, внутренняя ошибка — Internal. В локальной сети Docker gRPC работает без TLS.
 

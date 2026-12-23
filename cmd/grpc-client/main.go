@@ -18,10 +18,13 @@ import (
 )
 
 func main() {
-	addr := flag.String("addr", "127.0.0.1:9092", "gRPC endpoint")
+	addr := flag.String("addr", os.Getenv("GRPC_ENDPOINT"), "gRPC endpoint")
 	id := flag.Int64("id", 1, "order ID")
 	demo := flag.Bool("demo", false, "create an order and set processing")
 	flag.Parse()
+	if *addr == "" {
+		log.Fatal("set GRPC_ENDPOINT or use -addr")
+	}
 	if err := run(*addr, *id, *demo); err != nil {
 		log.Fatal(err)
 	}

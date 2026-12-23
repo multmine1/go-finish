@@ -3,7 +3,6 @@ definitions:
   auth.Credentials:
     properties:
       login:
-        example: student
         type: string
       password:
         type: string
