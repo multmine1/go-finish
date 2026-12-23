@@ -10,11 +10,11 @@ test:
 	go test -count=1 ./...
 
 cover:
-	./scripts/test-db.sh go test -count=1 -coverpkg=./internal/... -coverprofile=coverage.out ./...
+	./scripts/test-db.sh go test -count=1 -coverpkg=./app/... -coverprofile=coverage.out ./...
 	go tool cover -func=coverage.out
 
 fmt:
-	gofmt -w cmd internal migrations
+	gofmt -w app init
 
 vet:
 	go vet ./...

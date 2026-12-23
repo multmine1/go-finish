@@ -88,6 +88,6 @@ check([x['status'] for x in call('GET',path+'/history')]==['new','processing','c
 call('POST',orders,{'items':[]},400)
 call('GET',orders+'/999999999',want=404)
 if args.grpc:
-    subprocess.run(['go','run','./cmd/grpc-client','-addr',args.grpc_addr,'-id',str(created['id'])],env=dict(os.environ,TOKEN=token),check=True)
-    subprocess.run(['go','run','./cmd/grpc-client','-addr',args.grpc_addr,'-demo'],env=dict(os.environ,TOKEN=token),check=True)
+    subprocess.run(['go','run','./app/cmd/grpc-client','-addr',args.grpc_addr,'-id',str(created['id'])],env=dict(os.environ,TOKEN=token),check=True)
+    subprocess.run(['go','run','./app/cmd/grpc-client','-addr',args.grpc_addr,'-demo'],env=dict(os.environ,TOKEN=token),check=True)
 print('OK · order',created['id'],'· total 1000 · new → processing → completed')

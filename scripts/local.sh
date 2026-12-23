@@ -10,12 +10,12 @@ export DATABASE_URL="postgres://orders:$password@127.0.0.1:$port/orders?sslmode=
 export JWT_SECRET="$(openssl rand -hex 32)"
 export AUTH_LOGIN="${AUTH_LOGIN:-student}"
 if [[ -z "${AUTH_PASSWORD_HASH:-}" ]]; then
-    AUTH_PASSWORD_HASH="$(printf '%s\n' "${DEMO_PASSWORD:-workshop-2026}" | go run ./cmd/hash)"
+    AUTH_PASSWORD_HASH="$(printf '%s\n' "${DEMO_PASSWORD:-workshop-2026}" | go run ./app/cmd/hash)"
     export AUTH_PASSWORD_HASH
 fi
 export HTTP_ADDR="${HTTP_ADDR:-127.0.0.1:18080}"
 export GRPC_ADDR="${GRPC_ADDR:-127.0.0.1:19090}"
-go run ./cmd/migrate up
+go run ./app/cmd/migrate up
 if [[ "${1:-run}" == env ]]; then
     mkdir -p .vscode
     temp="$(mktemp .vscode/run.XXXXXX)"
@@ -27,5 +27,5 @@ if [[ "${1:-run}" == env ]]; then
     mv -f "$temp" .vscode/api.env
     echo "VS Code env ready. HTTP $HTTP_ADDR, gRPC $GRPC_ADDR"
 else
-    exec go run ./cmd/api
+    exec go run ./app
 fi

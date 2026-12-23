@@ -8,7 +8,7 @@ reports
 bin
 .DS_Store
 
-presentation
+docs/presentation
 postman
 *.http
 *.bundle

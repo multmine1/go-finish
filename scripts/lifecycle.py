@@ -95,12 +95,12 @@ if __name__ == '__main__':
     os.chdir(Path(__file__).resolve().parents[1])
     check('TEST_DATABASE_URL' in os.environ, 'run scripts/test-db.sh python3 scripts/lifecycle.py')
     password = secrets.token_hex(16)
-    hashed = sp.check_output(['go','run','./cmd/hash'], input=password.encode()).decode().strip()
+    hashed = sp.check_output(['go','run','./app/cmd/hash'], input=password.encode()).decode().strip()
     env = dict(os.environ, DATABASE_URL=os.environ['TEST_DATABASE_URL'], JWT_SECRET=secrets.token_hex(32),
                AUTH_LOGIN='test', AUTH_PASSWORD_HASH=hashed, HTTP_ADDR='127.0.0.1:0', GRPC_ADDR='127.0.0.1:0',
                RECEIPT_ADDR='', QUEUE_SIZE='1', WORKERS='1', JWT_TTL='2m', DB_TIMEOUT='3s')
     with tempfile.TemporaryDirectory() as temp:
-        sp.run(['go', 'build', '-o', temp + '/api', './cmd/api'], check=True)
-        sp.run(['go', 'run', './cmd/migrate', 'up'], env=env, check=True)
+        sp.run(['go', 'build', '-o', temp + '/api', './app'], check=True)
+        sp.run(['go', 'run', './app/cmd/migrate', 'up'], env=env, check=True)
         scenario(Path(temp), env, False)
         scenario(Path(temp), env, True)

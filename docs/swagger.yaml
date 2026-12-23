@@ -20,26 +20,17 @@ definitions:
       token_type:
         type: string
     type: object
-  handler.ErrorResponse:
-    properties:
-      code:
-        example: ORDER_NOT_FOUND
-        type: string
-      error:
-        example: order not found
-        type: string
-    type: object
-  order.CreateOrderInput:
+  models.CreateOrderInput:
     properties:
       items:
         items:
-          $ref: '#/definitions/order.Item'
+          $ref: '#/definitions/models.Item'
         minItems: 1
         type: array
     required:
     - items
     type: object
-  order.Item:
+  models.Item:
     properties:
       name:
         example: Keyboard
@@ -57,7 +48,7 @@ definitions:
     - price
     - quantity
     type: object
-  order.Order:
+  models.Order:
     properties:
       created_at:
         type: string
@@ -65,16 +56,16 @@ definitions:
         type: integer
       items:
         items:
-          $ref: '#/definitions/order.Item'
+          $ref: '#/definitions/models.Item'
         type: array
       status:
         allOf:
-        - $ref: '#/definitions/order.Status'
+        - $ref: '#/definitions/models.Status'
         example: processing
       total_price:
         type: integer
     type: object
-  order.Status:
+  models.Status:
     enum:
     - new
     - processing
@@ -86,23 +77,32 @@ definitions:
     - StatusProcessing
     - StatusCompleted
     - StatusCancelled
-  order.StatusChange:
+  models.StatusChange:
     properties:
       changed_at:
         type: string
       status:
         allOf:
-        - $ref: '#/definitions/order.Status'
+        - $ref: '#/definitions/models.Status'
         example: processing
     type: object
-  order.UpdateStatusInput:
+  models.UpdateStatusInput:
     properties:
       status:
         allOf:
-        - $ref: '#/definitions/order.Status'
+        - $ref: '#/definitions/models.Status'
         example: processing
     required:
     - status
+    type: object
+  routers.ErrorResponse:
+    properties:
+      code:
+        example: ORDER_NOT_FOUND
+        type: string
+      error:
+        example: order not found
+        type: string
     type: object
 info:
   contact: {}
@@ -130,15 +130,15 @@ paths:
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
       summary: Получить JWT
   /api/v1/orders:
     get:
@@ -149,24 +149,24 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/order.Order'
+              $ref: '#/definitions/models.Order'
             type: array
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "408":
           description: Request Timeout
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "504":
           description: Gateway Timeout
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
       security:
       - BearerAuth: []
       summary: Заказы в порядке ID
@@ -179,7 +179,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/order.CreateOrderInput'
+          $ref: '#/definitions/models.CreateOrderInput'
       produces:
       - application/json
       responses:
@@ -190,27 +190,27 @@ paths:
               description: Путь к заказу
               type: string
           schema:
-            $ref: '#/definitions/order.Order'
+            $ref: '#/definitions/models.Order'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "408":
           description: Request Timeout
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "504":
           description: Gateway Timeout
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
       security:
       - BearerAuth: []
       summary: Создать заказ с ценами в копейках
@@ -229,31 +229,31 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/order.Order'
+            $ref: '#/definitions/models.Order'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "408":
           description: Request Timeout
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "504":
           description: Gateway Timeout
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
       security:
       - BearerAuth: []
       summary: Прочитать заказ
@@ -273,32 +273,32 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/order.StatusChange'
+              $ref: '#/definitions/models.StatusChange'
             type: array
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "408":
           description: Request Timeout
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "504":
           description: Gateway Timeout
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
       security:
       - BearerAuth: []
       summary: История от создания до последнего перехода
@@ -319,42 +319,42 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/order.UpdateStatusInput'
+          $ref: '#/definitions/models.UpdateStatusInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/order.Order'
+            $ref: '#/definitions/models.Order'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "408":
           description: Request Timeout
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
         "504":
           description: Gateway Timeout
           schema:
-            $ref: '#/definitions/handler.ErrorResponse'
+            $ref: '#/definitions/routers.ErrorResponse'
       security:
       - BearerAuth: []
       summary: Сменить статус
