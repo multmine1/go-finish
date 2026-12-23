@@ -1,0 +1,17 @@
+/bin/
+/order-service
+*.exe
+*.test
+
+coverage.out
+coverage.html
+
+.env
+.idea/
+.vscode/
+
+.env.*
+!.env.example
+.DS_Store
+__debug_bin*
+__pycache__/

@@ -1,0 +1,18 @@
+syntax = "proto3";
+package shop.v1;
+option go_package = "example.com/order-service/gen/shop/v1;shopv1";
+import "google/protobuf/empty.proto";
+import "orders/v1/orders.proto";
+
+service Catalog {
+ rpc Products(google.protobuf.Empty) returns (ProductList);
+}
+message Product { string sku = 1; string name = 2; int64 price = 3; }
+message ProductList { repeated Product products = 1; }
+service Cart {
+ rpc Put(Line) returns (Basket);
+ rpc Get(google.protobuf.Empty) returns (Basket);
+ rpc Checkout(google.protobuf.Empty) returns (orders.v1.Order);
+}
+message Line { string sku = 1; int64 quantity = 2; }
+message Basket { repeated Line lines = 1; }

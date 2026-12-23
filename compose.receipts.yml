@@ -1,0 +1,21 @@
+services:
+  receipts:
+    image: orders-go-project:local
+    build: .
+    command: ["/app/receipts"]
+    environment:
+      GRPC_ADDR: :9090
+      RECEIPT_DELAY: ${RECEIPT_DELAY:-350ms}
+      SHUTDOWN_TIMEOUT: ${SHUTDOWN_TIMEOUT:-8s}
+    stop_grace_period: 15s
+    healthcheck:
+      test: ["CMD-SHELL","nc -z 127.0.0.1 9090"]
+      interval: 2s
+      timeout: 2s
+      retries: 12
+  api:
+    depends_on:
+      receipts: {condition: service_healthy}
+    environment:
+      RECEIPT_ADDR: receipts:9090
+      RECEIPT_RPC_TIMEOUT: ${RECEIPT_RPC_TIMEOUT:-2s}

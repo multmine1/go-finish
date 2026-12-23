@@ -1,0 +1,32 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"time"
+
+	"example.com/order-service/internal/repository/postgres"
+	"example.com/order-service/migrations"
+)
+
+func main() {
+	if len(os.Args) != 2 || (os.Args[1] == "down" && os.Getenv("ALLOW_DOWN") != "yes") {
+		slog.Error("usage: migrate up | ALLOW_DOWN=yes migrate down (test DB only)")
+		os.Exit(2)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	db, err := postgres.Open(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		slog.Error("cannot connect to DATABASE_URL")
+		os.Exit(1)
+	}
+	err = migrations.Run(ctx, db, os.Args[1])
+	_ = db.Close()
+	if err != nil {
+		slog.Error("migration failed", "error", err)
+		os.Exit(1)
+	}
+	slog.Info("migration complete", "action", os.Args[1])
+}

@@ -1,0 +1,15 @@
+.git
+.env*
+.vscode
+*.test
+*.out
+*.pdf
+reports
+bin
+.DS_Store
+
+presentation
+postman
+*.http
+*.bundle
+__pycache__

@@ -1,0 +1,91 @@
+@base = http://127.0.0.1:8082
+@token = {{login.response.body.$.access_token}}
+@id = {{create.response.body.$.id}}
+
+###
+GET {{base}}/health
+
+###
+GET {{base}}/api/v1/orders
+
+###
+# @name login
+POST {{base}}/api/v1/auth/login
+Content-Type: application/json
+
+{"login":"student","password":"workshop-2026"}
+
+###
+# @name create
+POST {{base}}/api/v1/orders
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{"items":[{"name":"Keyboard","quantity":2,"price":500}]}
+
+###
+GET {{base}}/api/v1/orders
+Authorization: Bearer {{token}}
+
+###
+GET {{base}}/api/v1/orders/{{id}}
+Authorization: Bearer {{token}}
+
+###
+PATCH {{base}}/api/v1/orders/{{id}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"status":"processing"}
+
+###
+GET {{base}}/api/v1/orders/{{id}}/history
+Authorization: Bearer {{token}}
+
+###
+PATCH {{base}}/api/v1/orders/{{id}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"status":"completed"}
+
+###
+PATCH {{base}}/api/v1/orders/{{id}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"status":"cancelled"}
+
+###
+POST {{base}}/api/v1/orders
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"items":[]}
+
+###
+GET {{base}}/api/v1/orders/999999999
+Authorization: Bearer {{token}}
+
+###
+GET {{base}}/api/v1/orders
+Authorization: Bearer {{token}}x
+
+###
+GET http://127.0.0.1:8083/api/v1/catalog
+Authorization: Bearer {{token}}
+
+###
+PUT http://127.0.0.1:8083/api/v1/cart
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"sku":"keyboard","quantity":2}
+
+###
+GET http://127.0.0.1:8083/api/v1/cart
+Authorization: Bearer {{token}}
+
+###
+POST http://127.0.0.1:8083/api/v1/cart/checkout
+Authorization: Bearer {{token}}

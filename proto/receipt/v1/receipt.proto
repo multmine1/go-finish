@@ -1,0 +1,13 @@
+syntax = "proto3";
+package receipt.v1;
+option go_package = "example.com/order-service/gen/receipt/v1;receiptv1";
+import "google/protobuf/empty.proto";
+
+service ReceiptService {
+  rpc ProcessOrder(ProcessOrderRequest) returns (google.protobuf.Empty);
+}
+
+message ProcessOrderRequest {
+  int64 order_id = 1;
+  int32 worker_id = 2;
+}
